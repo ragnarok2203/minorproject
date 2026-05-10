@@ -1,0 +1,54 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────
+#  EcoCompute – Local Development Stack
+#  Run:  docker compose up --build
+#  Stop: docker compose down
+# ─────────────────────────────────────────────
+
+services:
+
+  # ── Backend: Flask Carbon API ──────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime          # use the lean runtime stage
+    container_name: ecocompute-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - FLASK_ENV=development
+      - PORT=8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - econet
+
+  # ── Frontend: React (dev server via Node) ──
+  frontend:
+    image: node:20-alpine
+    container_name: ecocompute-frontend
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules          # anonymous volume = don't overwrite host node_modules
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080
+      - CHOKIDAR_USEPOLLING=true   # needed for file-watch inside Docker on some hosts
+    command: sh -c "npm install && npm start"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - econet
+
+networks:
+  econet:
+    driver: bridge
